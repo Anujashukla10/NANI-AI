@@ -1,46 +1,81 @@
-
-from sqlalchemy.orm import Session
+from .database import Base, engine, SessionLocal
 from .models import Practice
 
-# DEMO ONLY: These entries illustrate the schema and are not medical guidance.
-# Replace with culturally documented material and medical-student reviewed evidence.
-DEMO = [
-    dict(
-        slug="turmeric-milk-demo",
-        name="Turmeric milk (demo archive entry)",
-        region="Example: South Asia",
-        language="Example: Hindi / English",
-        cultural_context="A demonstration record for a family food tradition. Replace this with an interview/story gathered with permission.",
-        traditional_claim="Some families traditionally use this drink during seasonal illness. This is a cultural claim, not a treatment recommendation.",
-        ingredients="Milk; turmeric (example record only)",
-        evidence_summary="No evidence summary has been reviewed for this demonstration entry.",
-        evidence_level="Not assessed",
-        limitations="This placeholder does not assess effectiveness. Research must be reviewed by the medical team.",
-        safety_notes="Safety review pending. Food ingredients can cause allergies or be unsuitable for some people. Do not use this entry to make treatment decisions.",
-        sources_json="[]",
-        review_status="DEMO - NOT MEDICALLY REVIEWED",
-        story_consent=False,
-    ),
-    dict(
-        slug="family-food-tradition-demo",
-        name="Family food and wellness tradition (demo)",
-        region="Community to be documented",
-        language="Language to be documented",
-        cultural_context="Placeholder for an intergenerational story, to be replaced by a consented community account.",
-        traditional_claim="Claim not yet collected.",
-        ingredients="Not applicable",
-        evidence_summary="No scientific review completed.",
-        evidence_level="Not assessed",
-        limitations="This record is a template only.",
-        safety_notes="No safety assessment completed.",
-        sources_json="[]",
-        review_status="DEMO - NOT MEDICALLY REVIEWED",
-        story_consent=False,
-    )
+Base.metadata.create_all(bind=engine)
+
+db = SessionLocal()
+
+samples = [
+    {
+        "slug": "demo-turmeric-milk",
+        "practice_name": "Turmeric milk (demo archive entry)",
+        "region_community": "Example: South Asia",
+        "language": "Example: Hindi / English",
+        "cultural_background": (
+            "Demo placeholder. Replace with documented cultural "
+            "context and community-approved story."
+        ),
+        "traditional_claim": (
+            "Some families traditionally use this drink during "
+            "seasonal illness. This is a cultural claim, not a "
+            "treatment recommendation."
+        ),
+        "ingredients": "Turmeric; milk (demo)",
+        "intended_traditional_use": (
+            "Documented as a family tradition; details require research."
+        ),
+        "evidence_summary": (
+            "No evidence summary has been reviewed for this demo entry."
+        ),
+        "evidence_limitations": (
+            "This placeholder does not assess effectiveness. "
+            "Medical evidence must be researched and reviewed."
+        ),
+        "safety_concerns": (
+            "Safety review pending. Food ingredients may cause "
+            "allergies or be unsuitable for some people."
+        ),
+        "evidence_classification": "insufficient",
+        "evidence_rationale": "Demo entry without reviewed sources.",
+        "review_status": "unreviewed",
+        "reviewer": "",
+        "story_consent": "not_applicable",
+        "demo_record": True,
+    },
+    {
+        "slug": "demo-family-food-wellness",
+        "practice_name": "Family food and wellness tradition (demo)",
+        "region_community": "To be documented",
+        "language": "To be documented",
+        "cultural_background": (
+            "Demo placeholder for an intergenerational story."
+        ),
+        "traditional_claim": "No health claim documented.",
+        "ingredients": "To be documented",
+        "intended_traditional_use": "To be documented",
+        "evidence_summary": "No scientific evidence reviewed.",
+        "evidence_limitations": "Placeholder only.",
+        "safety_concerns": "No safety review.",
+        "evidence_classification": "insufficient",
+        "evidence_rationale": "Demo record.",
+        "review_status": "unreviewed",
+        "reviewer": "",
+        "story_consent": "not_applicable",
+        "demo_record": True,
+    },
 ]
 
-def seed_if_empty(db: Session):
-    if db.query(Practice).count() == 0:
-        for item in DEMO:
-            db.add(Practice(**item))
-        db.commit()
+for sample in samples:
+    exists = (
+        db.query(Practice)
+        .filter_by(slug=sample["slug"])
+        .first()
+    )
+
+    if not exists:
+        db.add(Practice(**sample))
+
+db.commit()
+db.close()
+
+print("NANI AI demo records seeded.")

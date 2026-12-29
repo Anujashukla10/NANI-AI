@@ -1,89 +1,520 @@
+import { useEffect, useState } from "react";
 
-import { useEffect, useState } from 'react';
+const API = "http://127.0.0.1:8000/api";
+
+type Source = {
+  id: number;
+  title: string;
+  url: string;
+  doi: string;
+  publication_year: number | null;
+  verified: boolean;
+};
 
 type Practice = {
-  id:number; slug:string; name:string; region:string; language:string;
-  cultural_context:string; traditional_claim:string; ingredients:string;
-  evidence_summary:string; evidence_level:string; limitations:string;
-  safety_notes:string; sources_json:string; review_status:string; story_consent:boolean;
+  practice_id: number;
+  practice_name: string;
+  region_community: string;
+  language: string;
+  cultural_background: string;
+  traditional_claim: string;
+  ingredients: string;
+  intended_traditional_use: string;
+  evidence_summary: string;
+  evidence_limitations: string;
+  safety_concerns: string;
+  evidence_classification: string;
+  evidence_rationale: string;
+  review_status: string;
+  demo_record: boolean;
+  sources: Source[];
 };
-const API = 'http://127.0.0.1:8000';
+
+type StoryForm = {
+  title: string;
+  story_text: string;
+  region_community: string;
+  language: string;
+  contributor_name: string;
+  consent_to_publish: boolean;
+  consent_to_research_use: boolean;
+};
 
 export default function App() {
-  const [items,setItems] = useState<Practice[]>([]);
-  const [query,setQuery] = useState('');
-  const [selected,setSelected] = useState<Practice|null>(null);
-  const [question,setQuestion] = useState('');
-  const [answer,setAnswer] = useState<any>(null);
-  const [loading,setLoading] = useState(false);
-  const [error,setError] = useState('');
+  const [tab, setTab] = useState("archive");
+  const [items, setItems] = useState<Practice[]>([]);
+  const [query, setQuery] = useState("");
+  const [detail, setDetail] = useState<Practice | null>(null);
 
-  async function load(q='') {
-    setError('');
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<any>(null);
+
+  const [story, setStory] = useState<StoryForm>({
+    title: "",
+    story_text: "",
+    region_community: "",
+    language: "",
+    contributor_name: "anonymous",
+    consent_to_publish: false,
+    consent_to_research_use: false,
+  });
+
+  const [impact, setImpact] = useState<any>(null);
+  const [status, setStatus] = useState("");
+
+  async function loadPractices() {
     try {
-      const res = await fetch(`${API}/api/practices?q=${encodeURIComponent(q)}`);
-      if (!res.ok) throw new Error('Backend response error');
-      setItems(await res.json());
-    } catch { setError('Could not connect to API. Start the backend at http://127.0.0.1:8000'); }
+      const response = await fetch(
+        `${API}/practices?q=${encodeURIComponent(query)}`
+      );
+
+      const data = await response.json();
+
+      setItems(data.items || []);
+      setStatus("API connected");
+    } catch {
+      setStatus(
+        "Backend not reachable. Start FastAPI at port 8000."
+      );
+    }
   }
-  useEffect(()=>{ load(); },[]);
-  async function ask() {
-    if (!question.trim()) return;
-    setLoading(true); setAnswer(null);
+
+  useEffect(() => {
+    loadPractices();
+
+    fetch(`${API}/impact/summary`)
+      .then((response) => response.json())
+      .then(setImpact)
+      .catch(() => {});
+  }, []);
+
+  async function exploreEvidence() {
     try {
-      const res = await fetch(`${API}/api/ask`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question})});
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Request failed');
-      setAnswer(data);
-    } catch(e:any) { setError(e.message || 'Could not submit question'); }
-    finally { setLoading(false); }
+      const response = await fetch(`${API}/ask`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          question,
+        }),
+      });
+
+      setAnswer(await response.json());
+    } catch {
+      setStatus("Evidence Explorer request failed.");
+    }
   }
 
-  return <div className="page">
-    <header className="hero">
-      <div className="brand">NANI <span>AI</span></div>
-      <div className="eyebrow">CULTURE • KNOWLEDGE • EVIDENCE</div>
-      <h1>Every generation has knowledge.<br/><em>Every claim deserves evidence.</em></h1>
-      <p>A digital archive connecting cultural health traditions with research, context, and responsible evidence exploration.</p>
-      <div className="notice">Educational prototype only. Not medical advice, diagnosis, or treatment guidance.</div>
-    </header>
+  async function submitStory(event: React.FormEvent) {
+    event.preventDefault();
 
+    try {
+      const response = await fetch(`${API}/stories`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(story),
+      });
+
+      setStatus(
+        response.ok
+          ? "Story received for moderation; it is not public automatically."
+          : "Story submission failed."
+      );
+    } catch {
+      setStatus("Backend not reachable.");
+    }
+  }
+
+  async function runReliabilityTest() {
+    try {
+      const response = await fetch(`${API}/evaluations/run`, {
+        method: "POST",
+      });
+
+      setAnswer(await response.json());
+    } catch {
+      setStatus("Evaluation endpoint failed.");
+    }
+  }
+
+  return (
     <main>
-      <section className="section">
-        <div className="sectionHead"><div><div className="eyebrow">01 / PRESERVE</div><h2>Culture Archive</h2></div><span className="count">{items.length} records</span></div>
-        <input className="search" value={query} placeholder="Search practices, ingredients, region…" onChange={e=>{setQuery(e.target.value);load(e.target.value)}}/>
-        {error && <p className="error">{error}</p>}
-        <div className="cards">
-          {items.map(p=><button className="practice" key={p.slug} onClick={()=>setSelected(p)}>
-            <div className="tag">{p.review_status}</div><h3>{p.name}</h3><p>{p.region} · {p.language}</p><div className="read">Explore record ↗</div>
-          </button>)}
+      <header>
+        <div className="brand">
+          NANI AI <span>0.2.0</span>
         </div>
-        {selected && <div className="detail">
-          <button className="close" onClick={()=>setSelected(null)}>Close ×</button>
-          <h2>{selected.name}</h2><p className="muted">{selected.region} · {selected.language}</p>
-          <h4>Cultural context</h4><p>{selected.cultural_context}</p>
-          <h4>Traditional claim (not established fact)</h4><p>{selected.traditional_claim}</p>
-          <h4>Ingredients / components</h4><p>{selected.ingredients}</p>
-          <h4>Scientific evidence</h4><p>{selected.evidence_summary}</p><p><b>Evidence level:</b> {selected.evidence_level}</p>
-          <h4>Limitations</h4><p>{selected.limitations}</p>
-          <h4>Safety information</h4><p>{selected.safety_notes}</p>
-          <p className="tag">{selected.review_status}</p>
-        </div>}
-      </section>
 
-      <section className="section explorer">
-        <div className="eyebrow">02 / INVESTIGATE</div><h2>Evidence Explorer</h2>
-        <p>Ask about a tradition. This starter version retrieves curated records and displays their evidence fields rather than inventing medical answers.</p>
-        <div className="askrow"><input value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask about a cultural practice…"/><button onClick={ask} disabled={loading}>{loading?'Searching…':'Explore'}</button></div>
-        {answer && <div className="answer"><p>{answer.answer}</p><small>{answer.mode}</small>{answer.matches.map((m:any,i:number)=><article key={i}><h3>{m.name}</h3><p><b>Claim:</b> {m.claim}</p><p><b>Evidence:</b> {m.evidence}</p><p><b>Limitations:</b> {m.limitations}</p><p><b>Safety:</b> {m.safety}</p><p className="tag">{m.review_status}</p></article>)}</div>}
-      </section>
+        <small>CULTURE · KNOWLEDGE · EVIDENCE</small>
 
-      <section className="section future">
-        <div className="eyebrow">03 / BUILD</div><h2>Knowledge Stories & Research Lab</h2>
-        <p>Next: consent-based story submissions, verified source links, multilingual support, and AI reliability tests for retrieval and citation quality.</p>
-        <div className="pillrow"><span>Community knowledge</span><span>Scientific sources</span><span>AI reliability</span><span>Evidence transparency</span></div>
-      </section>
+        <h1>
+          Every generation has knowledge.
+          <br />
+          <em>Every claim deserves evidence.</em>
+        </h1>
+
+        <p>
+          A digital archive connecting cultural health traditions
+          with research, context, and responsible evidence exploration.
+        </p>
+
+        <div className="notice">
+          Educational prototype only. Not medical advice,
+          diagnosis, or treatment guidance.
+        </div>
+      </header>
+
+      <nav>
+        {[
+          ["archive", "Culture Archive"],
+          ["explorer", "Evidence Explorer"],
+          ["stories", "Knowledge Stories"],
+          ["impact", "Research & Impact"],
+          ["lab", "AI Reliability Lab"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            className={tab === id ? "active" : ""}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "archive" && (
+        <section>
+          <h2>Culture Archive</h2>
+
+          <div className="search">
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search practices, ingredients, region…"
+            />
+
+            <button onClick={loadPractices}>Search</button>
+          </div>
+
+          <p>
+            {items.length} records · {status}
+          </p>
+
+          <div className="cards">
+            {items.map((practice) => (
+              <article key={practice.practice_id}>
+                <label>
+                  {practice.review_status.toUpperCase()}
+                  {practice.demo_record ? " · DEMO" : ""}
+                </label>
+
+                <h3>{practice.practice_name}</h3>
+
+                <p>
+                  {practice.region_community} · {practice.language}
+                </p>
+
+                <button
+                  className="link"
+                  onClick={() => setDetail(practice)}
+                >
+                  Explore record ↗
+                </button>
+              </article>
+            ))}
+          </div>
+
+          {detail && (
+            <article className="detail">
+              <button onClick={() => setDetail(null)}>
+                ← Back to archive
+              </button>
+
+              <h2>{detail.practice_name}</h2>
+
+              <h3>Cultural background</h3>
+              <p>{detail.cultural_background}</p>
+
+              <h3>Traditional claim (not proof)</h3>
+              <p>{detail.traditional_claim}</p>
+
+              <h3>Components</h3>
+              <p>{detail.ingredients}</p>
+
+              <h3>Traditional use</h3>
+              <p>{detail.intended_traditional_use}</p>
+
+              <h3>Scientific evidence summary</h3>
+              <p>{detail.evidence_summary}</p>
+
+              <h3>Limitations</h3>
+              <p>{detail.evidence_limitations}</p>
+
+              <h3>Safety information</h3>
+              <p>{detail.safety_concerns}</p>
+
+              <h3>Evidence classification</h3>
+              <p>
+                {detail.evidence_classification}:{" "}
+                {detail.evidence_rationale}
+              </p>
+
+              <h3>Sources</h3>
+
+              {detail.sources?.length ? (
+                detail.sources.map((source) => (
+                  <p key={source.id}>
+                    {source.title} (
+                    {source.publication_year || "year n/a"})
+                    {source.verified
+                      ? " · verified"
+                      : " · not verified"}
+
+                    {source.url && (
+                      <>
+                        {" "}
+                        <a
+                          href={source.url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Open source
+                        </a>
+                      </>
+                    )}
+
+                    {" "}
+                    {source.doi}
+                  </p>
+                ))
+              ) : (
+                <p>No sources attached.</p>
+              )}
+            </article>
+          )}
+        </section>
+      )}
+
+      {tab === "explorer" && (
+        <section>
+          <h2>Evidence Explorer</h2>
+
+          <p>
+            Searches archive records only. AI generation is optional
+            and uses retrieved records. No diagnosis or treatment advice.
+          </p>
+
+          <div className="search">
+            <input
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              placeholder="Ask about cultural context or available evidence…"
+            />
+
+            <button onClick={exploreEvidence}>
+              Explore
+            </button>
+          </div>
+
+          {answer && (
+            <article>
+              <label>{answer.mode}</label>
+
+              <p>{answer.answer}</p>
+
+              <h3>Retrieved records</h3>
+
+              {answer.retrieved?.map((practice: any) => (
+                <p key={practice.practice_id}>
+                  <b>{practice.practice_name}</b>
+                  {" · "}
+                  {practice.review_status}
+
+                  {practice.sources?.map((source: any) => (
+                    <span key={source.id}>
+                      {" · "}
+                      {source.title} (source {source.id})
+                    </span>
+                  ))}
+                </p>
+              ))}
+
+              <p className="notice">{answer.disclaimer}</p>
+            </article>
+          )}
+        </section>
+      )}
+
+      {tab === "stories" && (
+        <section>
+          <h2>Knowledge Stories</h2>
+
+          <p>
+            Share cultural history only with appropriate permission.
+            Submissions are private and pending moderation by default.
+          </p>
+
+          <form onSubmit={submitStory}>
+            <input
+              placeholder="Story title"
+              value={story.title}
+              onChange={(event) =>
+                setStory({ ...story, title: event.target.value })
+              }
+            />
+
+            <textarea
+              required
+              minLength={20}
+              placeholder="Cultural story/context (avoid sensitive personal health details)"
+              value={story.story_text}
+              onChange={(event) =>
+                setStory({
+                  ...story,
+                  story_text: event.target.value,
+                })
+              }
+            />
+
+            <input
+              placeholder="Region/community (optional)"
+              value={story.region_community}
+              onChange={(event) =>
+                setStory({
+                  ...story,
+                  region_community: event.target.value,
+                })
+              }
+            />
+
+            <input
+              placeholder="Language (optional)"
+              value={story.language}
+              onChange={(event) =>
+                setStory({
+                  ...story,
+                  language: event.target.value,
+                })
+              }
+            />
+
+            <label>
+              <input
+                type="checkbox"
+                checked={story.consent_to_publish}
+                onChange={(event) =>
+                  setStory({
+                    ...story,
+                    consent_to_publish: event.target.checked,
+                  })
+                }
+              />
+
+              I consent to publication after moderation.
+            </label>
+
+            <label>
+              <input
+                type="checkbox"
+                checked={story.consent_to_research_use}
+                onChange={(event) =>
+                  setStory({
+                    ...story,
+                    consent_to_research_use: event.target.checked,
+                  })
+                }
+              />
+
+              I consent to anonymized research use.
+            </label>
+
+            <button type="submit">Submit story</button>
+          </form>
+
+          <p>{status}</p>
+        </section>
+      )}
+
+      {tab === "impact" && (
+        <section>
+          <h2>Research & Community Impact</h2>
+
+          <p>
+            These are live database counts, not claims of proven
+            social impact. Distinguish actual survey results
+            from placeholders.
+          </p>
+
+          <div className="cards">
+            {impact &&
+              Object.entries(impact).map(([key, value]) => (
+                <article key={key}>
+                  <label>DATABASE INDICATOR</label>
+                  <h3>{String(value)}</h3>
+                  <p>{key.replaceAll("_", " ")}</p>
+                </article>
+              ))}
+          </div>
+
+          <h3>Economics teammate's deliverables</h3>
+
+          <ul>
+            <li>Survey questions and anonymized results</li>
+            <li>Participant count, audience types, and methodology</li>
+            <li>Needs, trust, and health-literacy findings</li>
+            <li>Potential users and institutional partners</li>
+            <li>Operating-cost estimate and sustainability options</li>
+            <li>Impact indicators with baseline and measurement plan</li>
+          </ul>
+
+          <p>
+            Import actual survey results through
+            POST /api/impact/survey-results in Swagger.
+            Do not fabricate responses or display demo results as real.
+          </p>
+        </section>
+      )}
+
+      {tab === "lab" && (
+        <section>
+          <h2>AI Reliability Lab</h2>
+
+          <p>
+            Starter smoke tests only. They are not a validated
+            medical or AI safety benchmark.
+          </p>
+
+          <button onClick={runReliabilityTest}>
+            Run retrieval smoke test
+          </button>
+
+          {answer && (
+            <pre>{JSON.stringify(answer, null, 2)}</pre>
+          )}
+
+          <h3>Evaluation criteria to implement with medical review</h3>
+
+          <ul>
+            <li>Retrieval relevance / Precision@5</li>
+            <li>Source citation correctness</li>
+            <li>Unsupported claim rate</li>
+            <li>Appropriate abstention when evidence is insufficient</li>
+            <li>Safety boundary compliance</li>
+            <li>Latency and per-query cost</li>
+          </ul>
+        </section>
+      )}
+
+      <footer>
+        <b>NANI AI</b> · Preserving the wisdom of generations.
+        Building the innovation of the next.
+
+        <p>
+          Demo records are placeholders and have not been medically reviewed.
+        </p>
+      </footer>
     </main>
-    <footer><b>NANI AI</b> · Preserving the wisdom of generations. Building the innovation of the next.<br/><small>Sample records are demonstrations only and have not been medically reviewed.</small></footer>
-  </div>;
+  );
 }
